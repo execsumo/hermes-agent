@@ -25,10 +25,12 @@ import { scrollbarColors } from './overlayPrimitives.js'
 const FACE_TICK_MS = 2500
 const HEART_COLORS = ['#ff5fa2', '#ff4d6d']
 
-// Keep verb segment width stable so status-bar content to the right doesn't
-// jitter when the ticker rotates between short/long verbs.
+// Keep the busy-label segment width stable so indicator frames don't make
+// status-bar content to the right jitter.
 export const VERB_PAD_LEN = VERBS.reduce((max, v) => Math.max(max, v.length), 0) + 1 // + ellipsis
 export const padVerb = (verb: string) => `${verb}…`.padEnd(VERB_PAD_LEN, ' ')
+export const padBusyLabel = (label: string) => label.padEnd(VERB_PAD_LEN, ' ')
+export const DEFAULT_BUSY_LABEL = 'working'
 
 // Compact alternates for the `emoji` and `ascii` indicator styles.
 // Each entry is a fixed-width (display-width) glyph.
@@ -151,14 +153,11 @@ function FaceTicker({
   const [now, setNow] = useState(() => Date.now())
   const isOccluded = useStore($isStatusRuleOccluded)
 
-  // Pre-compute cadence + verb-visibility for the active style so an
-  // `/indicator` switch re-arms the interval (and skips the verb timer
-  // for verb-less styles like `unicode`) without leaving the previous
-  // timer dangling. A frozen override (idle compaction) always shows the
-  // verb so "compacting…" is visible even in unicode style (#97239).
+  // Pre-compute cadence + verb visibility for the active style. The glyph
+  // animates; the busy label stays fixed so the status text doesn't cycle.
+  // A compaction override always shows its own label, even in unicode style.
   const { intervalMs, showVerb } = renderIndicator(style, 0)
-  const freezeVerb = Boolean(verbOverride)
-  const displayVerb = freezeVerb || showVerb
+  const displayVerb = Boolean(verbOverride) || showVerb
 
   useEffect(() => {
     // An overlay is painted OVER the status rule (the modal widget slot, or a
@@ -176,24 +175,16 @@ function FaceTicker({
 
     const glyph = setInterval(() => setTick(n => n + 1), intervalMs)
     const clock = setInterval(() => setNow(Date.now()), 1000)
-    // Verb timer is gated on `displayVerb` — `unicode` style hides the verb
-    // entirely, so cycling `verbTick` would be an avoidable re-render. A
-    // frozen override does not rotate.
-    const verb = displayVerb && !freezeVerb ? setInterval(() => setVerbTick(n => n + 1), FACE_TICK_MS) : null
 
     return () => {
       clearInterval(glyph)
       clearInterval(clock)
-
-      if (verb !== null) {
-        clearInterval(verb)
-      }
     }
-  }, [displayVerb, freezeVerb, intervalMs, isOccluded])
+  }, [intervalMs, isOccluded])
 
   const { frame } = renderIndicator(style, tick)
-  const verb = verbOverride ?? VERBS[verbTick % VERBS.length] ?? ''
-  const verbSegment = displayVerb ? ` ${padVerb(verb)}` : ''
+  const verb = verbOverride ?? DEFAULT_BUSY_LABEL
+  const verbSegment = displayVerb ? ` ${verbOverride ? padVerb(verb) : padBusyLabel(verb)}` : ''
   // Leading space keeps a gap between the frame and the duration when the
   // verb segment is hidden (e.g. `unicode` spinner style).  When the verb
   // IS shown, its trailing padding already provides the gap, so the extra
@@ -503,7 +494,13 @@ const shortModelLabel = (model: string) =>
     .trim()
 
 const modelLabel = (model: string, effort?: string, fast?: boolean, effortWire?: string) =>
-  [shortModelLabel(model), effortLabel(effort, effortWire), fast ? tr('status.fast') : ''].filter(Boolean).join(' ')
+  [
+    `model=${shortModelLabel(model)}`,
+    `reasoning=${effortLabel(effort, effortWire) || 'default'}`,
+    fast ? tr('status.fast') : ''
+  ]
+    .filter(Boolean)
+    .join(' ')
 
 export function GoodVibesHeart({ tick, t }: { tick: number; t: Theme }) {
   const [active, setActive] = useState(false)
@@ -621,7 +618,11 @@ export function StatusRule({
     stringWidth(modelText) +
     (ctxLabel ? stringWidth(' │ ') + stringWidth(ctxLabel) : 0)
 
-  const rightLabel = sessionTitle && ok('title') ? ` ${sessionTitle} ` : cwdLabel
+  const cwdText = cwdLabel ? `cwd=${cwdLabel}` : ''
+  const rightLabel =
+    sessionTitle && ok('title')
+      ? `${cwdText}${cwdText ? ' · ' : ''}${sessionTitle}`
+      : cwdText
   const { leftWidth, rightWidth, separatorWidth } = statusRuleWidths(cols, rightLabel, essentialWidth)
 
   // Whole-segment progressive disclosure for the tail: a segment renders only

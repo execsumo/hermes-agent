@@ -105,6 +105,16 @@ const baseProps = {
 }
 
 describe('StatusRule model label', () => {
+  it('labels the model, reasoning effort, and current directory', () => {
+    const rendered = textContent(
+      StatusRule({ ...baseProps, modelReasoningEffort: 'high' })
+    )
+
+    expect(rendered).toContain('model=opus 4.8')
+    expect(rendered).toContain('reasoning=high')
+    expect(rendered).toContain('cwd=~/repo')
+  })
+
   it('shows a clamped effort as what the route sends, never as a distinct level (#61634)', () => {
     const clamped = textContent(
       StatusRule({ ...baseProps, modelReasoningEffort: 'ultra', modelReasoningEffortWire: 'max' })
@@ -114,8 +124,9 @@ describe('StatusRule model label', () => {
     // Verbatim (or not-yet-stamped) wire levels make no claim.
     expect(
       textContent(StatusRule({ ...baseProps, modelReasoningEffort: 'high', modelReasoningEffortWire: 'high' }))
-    ).toContain('opus 4.8 high')
-    expect(textContent(StatusRule({ ...baseProps, modelReasoningEffort: 'ultra' }))).toContain('opus 4.8 ultra')
+    ).toContain('reasoning=high')
+    expect(textContent(StatusRule({ ...baseProps, modelReasoningEffort: 'ultra' }))).toContain('reasoning=ultra')
+    expect(textContent(StatusRule({ ...baseProps }))).toContain('reasoning=default')
   })
 })
 
@@ -140,7 +151,7 @@ describe('StatusRule session title', () => {
     }
   })
 
-  it('pins the named session at the far-right edge instead of the cwd label', () => {
+  it('shows the named session at the far-right edge alongside the cwd label', () => {
     const element = StatusRule({
       ...baseProps,
       sessionTitle: 'weekly-digest'
@@ -150,7 +161,7 @@ describe('StatusRule session title', () => {
     const title = findElementWithText(element, 'weekly-digest')
 
     expect(rendered).toContain('weekly-digest')
-    expect(rendered).not.toContain('~/repo')
+    expect(rendered).toContain('cwd=~/repo')
     // Regression for issue #82465: a raw, full-saturation accent-hue
     // background (e.g. #FFBF00 on DARK_SEEDS) paired with statusFg (a
     // near-white tone never designed to sit on it) rendered at roughly a
@@ -185,6 +196,7 @@ describe('StatusRule background-subagent indicator', () => {
   it('spells out the auto-resume hint when idle with subagents in flight', () => {
     const element = StatusRule({
       ...baseProps,
+      cols: 160,
       usage: { ...baseProps.usage, active_subagents: 1 }
     })
 
@@ -393,6 +405,7 @@ describe('StatusRule idle-since read-out', () => {
 
     const element = StatusRule({
       ...baseProps,
+      cols: 160,
       lastTurnEndedAt: endedAt,
       sessionStartedAt: Date.now() - 60_000
     })
